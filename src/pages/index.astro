@@ -4,13 +4,14 @@ import { getCalendar, type ContributionDay, type ContributionLevel } from '../li
 const name = 'Melih Erduran';
 const school = 'cs at uc irvine';
 const line = 'a minimalist engineer who builds fast, quiet, precise things.';
+const github = 'MelihErduran';
 const links = [
-	{ label: 'github', href: 'https://github.com/MelihErduran' },
+	{ label: 'github', href: `https://github.com/${github}` },
 	{ label: 'x', href: 'https://x.com/melihsort' },
 	{ label: 'linkedin', href: 'https://www.linkedin.com/in/meliherduran/' },
 ];
 
-const { weeks, totalContributions } = await getCalendar();
+const { weeks, totalContributions } = await getCalendar(github);
 
 // 10px squares with 3px gaps. The chart sets the column's width.
 const width = weeks.length * 13 - 3;

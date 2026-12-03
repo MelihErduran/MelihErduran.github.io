@@ -1,4 +1,4 @@
-// GitHub's contribution calendar, in the shape its GraphQL API returns.
+// GitHub's contribution calendar, fetched once at build time.
 
 export type ContributionLevel =
   | 'NONE'
@@ -19,53 +19,66 @@ export interface ContributionCalendar {
   weeks: { contributionDays: ContributionDay[] }[];
 }
 
-const LEVELS: ContributionLevel[] = [
+const LEVELS = new Set<string>([
   'NONE',
   'FIRST_QUARTILE',
   'SECOND_QUARTILE',
   'THIRD_QUARTILE',
   'FOURTH_QUARTILE',
-];
+]);
 
-const DAY_MS = 86_400_000;
+const QUERY = `
+  query ($login: String!) {
+    user(login: $login) {
+      contributionsCollection {
+        contributionCalendar {
+          totalContributions
+          weeks {
+            contributionDays { date weekday contributionCount contributionLevel }
+          }
+        }
+      }
+    }
+  }
+`;
 
-// Fake data for building the layout: a generated year ending today, split
-// into Sunday-first weeks so the first and last weeks are partial, as on
-// GitHub. Seeded, so every build draws the same year.
-export async function getCalendar(): Promise<ContributionCalendar> {
-  let seed = 20261203;
-  const random = () => {
-    // mulberry32
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-
-  const now = new Date();
-  const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const start = Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), now.getUTCDate());
-
-  const weeks: ContributionCalendar['weeks'] = [];
-  let totalContributions = 0;
-
-  for (let t = start; t <= end; t += DAY_MS) {
-    const day = new Date(t);
-    const weekday = day.getUTCDay();
-    if (weekday === 0 || weeks.length === 0) weeks.push({ contributionDays: [] });
-
-    // Skewed toward quiet days, with every level present.
-    const level = Math.min(4, Math.floor(random() ** 1.6 * 5));
-    const contributionCount = level === 0 ? 0 : level * 3 - 2 + Math.floor(random() * 3);
-    totalContributions += contributionCount;
-
-    weeks[weeks.length - 1].contributionDays.push({
-      date: day.toISOString().slice(0, 10),
-      weekday,
-      contributionCount,
-      contributionLevel: LEVELS[level],
-    });
+// Every failure throws, and a throw fails the build. Pages then keeps serving
+// the last good deploy, so the site never shows an empty chart.
+export async function getCalendar(login: string): Promise<ContributionCalendar> {
+  const token = import.meta.env.GH_CONTRIB_TOKEN;
+  if (!token) {
+    throw new Error(
+      'GH_CONTRIB_TOKEN is not set. Locally, put the output of `gh auth token` in .env; in Actions, set it in the build step\'s env.',
+    );
   }
 
-  return { totalContributions, weeks };
+  const response = await fetch('https://api.github.com/graphql', {
+    method: 'POST',
+    headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: QUERY, variables: { login } }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 200);
+    throw new Error(`GitHub GraphQL request failed with HTTP ${response.status}: ${detail}`);
+  }
+
+  const { data, errors } = await response.json();
+  if (errors?.length) {
+    throw new Error(`GitHub GraphQL error: ${errors.map((e: { message: string }) => e.message).join('; ')}`);
+  }
+
+  const calendar: ContributionCalendar | undefined = data?.user?.contributionsCollection?.contributionCalendar;
+  const days = calendar?.weeks.flatMap((week) => week.contributionDays) ?? [];
+  if (!calendar || days.length === 0) {
+    throw new Error(`GitHub returned no contribution calendar for ${login}.`);
+  }
+
+  // A level we have no gray for would draw an unfilled square.
+  const odd = days.find((day) => !LEVELS.has(day.contributionLevel));
+  if (odd) {
+    throw new Error(`Unknown contributionLevel ${odd.contributionLevel} on ${odd.date}.`);
+  }
+
+  return calendar;
 }
