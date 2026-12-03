@@ -42,11 +42,11 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
 		<title>{name}</title>
 		<meta name="description" content={line} />
+		<meta name="theme-color" content="#0a0a0a" />
 	</head>
 	<body>
 		<main style={`width:${width}px`}>
@@ -59,7 +59,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 			<div class="chart">
 				<svg width={width} height={height} aria-hidden="true">
 					{weeks.map((week, i) => (
-						<g transform={`translate(${i * 13} 0)`}>
+						<g transform={`translate(${i * 13} 0)`} style={`animation-delay:${i * 8}ms`}>
 							{week.contributionDays.map((day) => (
 								<rect y={day.weekday * 13} width="10" height="10" fill={gray[day.contributionLevel]}><title>{tooltip(day)}</title></rect>
 							))}
@@ -74,6 +74,19 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 
 <style is:global>
 	/* Global, not scoped: scoping would stamp an attribute on every square. */
+
+	:root {
+		color-scheme: dark;
+	}
+
+	::selection {
+		background: #ededed;
+		color: #0a0a0a;
+	}
+
+	:focus-visible {
+		outline: 1px solid #ededed;
+	}
 
 	body {
 		box-sizing: border-box;
@@ -140,6 +153,19 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 
 	rect:hover {
 		fill: #ffffff;
+	}
+
+	/* Weeks fade in left to right, 8ms apart (each week's delay is inline). */
+	@media (prefers-reduced-motion: no-preference) {
+		.chart g {
+			animation: reveal 400ms backwards;
+		}
+	}
+
+	@keyframes reveal {
+		from {
+			opacity: 0;
+		}
 	}
 
 	/* The engine line will sit 4px below this. */
