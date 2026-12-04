@@ -6,7 +6,7 @@ One dark screen: your name, one line, four links, and a monochrome chart of your
 
 ## Layout
 
-&#91;embedded content: page layout · desktop and mobile at 25%, the column at full size\]
+[embedded content: page layout · desktop and mobile at 25%, the column at full size
 
 The column is exactly as wide as a year of squares, so the chart sets the page's width and everything around it stays black.
 
@@ -20,7 +20,7 @@ Every visible word, top to bottom. Brackets are yours to fill.
 4. The chart, with no month or day labels
 5. `[total] contributions in the last year`
 
-- Links point to github.com/\[handle\], x.com/\[handle\], linkedin.com/in/\[handle\], and mailto:\[email\].
+- Links point to github.com/handle, x.com/handle, linkedin.com/in/handle, and mailto:email.
 - Each square's hover tooltip reads `3 contributions on Dec 2, 2026`, with `1 contribution` and `No contributions` for those cases.
 - The browser tab title is your full name, and the meta description is the line.
 
@@ -30,19 +30,19 @@ The line drops "with a small crew" until the crew exists. Your full name goes on
 
 Two text colors, five grays for the chart, one monospace font, and nothing else.
 
-| Name | Hex | Used for |
-| --- | --- | --- |
-| Background | #0a0a0a | Page and browser theme color |
-| Text | #ededed | Name, hovered links |
-| Muted | #8a8a8a | Line, links, caption (5.7:1 contrast, passes WCAG AA) |
-| Level 0 | #1b1b1b | Days with no contributions |
-| Level 1 | #474747 | FIRST\_QUARTILE days |
-| Level 2 | #777777 | SECOND\_QUARTILE days |
-| Level 3 | #ababab | THIRD\_QUARTILE days |
-| Level 4 | #e2e2e2 | FOURTH\_QUARTILE days |
-| Hover | #ffffff | Hovered square |
+| Name       | Hex     | Used for                                              |
+| ---------- | ------- | ----------------------------------------------------- |
+| Background | #0a0a0a | Page and browser theme color                          |
+| Text       | #ededed | Name, hovered links                                   |
+| Muted      | #8a8a8a | Line, links, caption (5.7:1 contrast, passes WCAG AA) |
+| Level 0    | #1b1b1b | Days with no contributions                            |
+| Level 1    | #474747 | FIRSTQUARTILE days                                    |
+| Level 2    | #777777 | SECONDQUARTILE days                                   |
+| Level 3    | #ababab | THIRDQUARTILE days                                    |
+| Level 4    | #e2e2e2 | FOURTHQUARTILE days                                   |
+| Hover      | #ffffff | Hovered square                                        |
 
-The five levels sit 20 steps apart in perceived lightness (L\* 10, 30, 50, 70, 90), so neighboring levels never blur together.
+The five levels sit 20 steps apart in perceived lightness (L 10, 30, 50, 70, 90), so neighboring levels never blur together.
 
 | Element | Style | Space below |
 | --- | --- | --- |
@@ -59,6 +59,7 @@ The five levels sit 20 steps apart in perceived lightness (L\* 10, 30, 50, 70, 9
 - Motion: on load, each week's column fades in left to right, 8ms apart and 400ms each, under a second in total. Off under `prefers-reduced-motion`.
 - Details: `color-scheme: dark`, a `theme-color` meta tag set to the background, inverted `::selection`, a 1px text-color focus outline for keyboard users, and an SVG favicon of one level 4 square.
 - Budget: no JavaScript, no font files, HTML under 50 KB before compression (a full year of squares measures about 42 KB), and 100 in every Lighthouse category.
+- Exception (added Dec 3, 2026): one small inline script runs the chart's hover box. It loads no file, so the network tab still shows no JavaScript, and with JavaScript off each square keeps its native tooltip.
 
 ## Stack and data
 
@@ -94,11 +95,11 @@ query ($login: String!) {
 
 About 2.5 hours in five steps. Commit at the end of each one, which also starts filling your chart.
 
-- [ ] Setup, 15 min: turn on private contributions, create the `[username].github.io` repo, and scaffold Astro's minimal template. Done when the dev server runs.
-- [ ] Layout with fake data, 45 min: build the page and chart from a generated year of fake levels. Done when it matches the layout mock at 1440px and 375px wide.
-- [ ] Live data, 30 min: add the GraphQL fetch and the level mapping. Done when the chart matches your profile graph on github.com, square for square.
-- [ ] Deploy, 30 min: add Astro's Pages workflow with the token and the daily schedule. Done when a manual run updates the live URL.
-- [ ] Polish, 30 min: reveal animation, favicon, meta tags, Lighthouse. Done when the live site scores 100s and shows no JavaScript in the network tab (the dev server adds its own scripts, so test the live one).
+- [x] Setup, 15 min: turn on private contributions, create the `[username].github.io` repo, and scaffold Astro's minimal template. Done when the dev server runs.
+- [x] Layout with fake data, 45 min: build the page and chart from a generated year of fake levels. Done when it matches the layout mock at 1440px and 375px wide.
+- [x] Live data, 30 min: add the GraphQL fetch and the level mapping. Done when the chart matches your profile graph on github.com, square for square.
+- [x] Deploy, 30 min: add Astro's Pages workflow with the token and the daily schedule. Done when a manual run updates the live URL.
+- [x] Polish, 30 min: reveal animation, favicon, meta tags, Lighthouse. Done when the live site scores 100s and shows no JavaScript in the network tab (the dev server adds its own scripts, so test the live one).
 
 ## Claude Code kickoff prompt
 
