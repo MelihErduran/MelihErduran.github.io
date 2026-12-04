@@ -1,5 +1,6 @@
 ---
 import { getCalendar, type ContributionDay, type ContributionLevel } from '../lib/calendar';
+import { getProjects, type Project } from '../lib/projects';
 
 const name = 'Melih Erduran';
 const school = 'cs at uc irvine';
@@ -11,7 +12,26 @@ const links = [
 	{ label: 'linkedin', href: 'https://www.linkedin.com/in/meliherduran/' },
 ];
 
-const { weeks, totalContributions } = await getCalendar(github);
+// Newest first. Each role forks off the line, the way repos do in the hover box.
+const experience = [
+	{
+		role: 'open source contributor, apache texera',
+		dates: 'may – jun 2026',
+		did: 'one-command startup for all 9 services; ended a 50% cold-start crash rate',
+	},
+	{
+		role: 'learning assistant, ics 33 at uc irvine',
+		dates: 'mar – jun 2026',
+		did: 'ran labs and office hours for 200+ students learning python',
+	},
+	{
+		role: 'software engineering intern, best in funding',
+		dates: 'may – aug 2025',
+		did: "shipped the firm's first internal crm, still in production a year later",
+	},
+];
+
+const [{ weeks, totalContributions }, projects] = await Promise.all([getCalendar(github), getProjects(github)]);
 
 // 10px squares with 3px gaps. The chart sets the column's width.
 const width = weeks.length * 13 - 3;
@@ -24,6 +44,11 @@ const gray: Record<ContributionLevel, string> = {
 	THIRD_QUARTILE: '#ababab',
 	FOURTH_QUARTILE: '#e2e2e2',
 };
+const grays = Object.values(gray);
+
+// Most days are empty, so the chart's <svg> carries the NONE gray once and
+// empty squares inherit it. That keeps the page well under its 50 KB budget.
+const fill = (day: ContributionDay) => (day.contributionLevel === 'NONE' ? undefined : gray[day.contributionLevel]);
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -41,6 +66,21 @@ const repoNames = [...new Set(weeks.flatMap((week) => week.contributionDays.flat
 const repoCounts = (day: ContributionDay) =>
 	day.repos.map((r) => `${repoNames.indexOf(r.name)}:${r.count}`).join(' ') || undefined;
 
+// A day's squares carry the projects it went into, by place in the list:
+// class="p1" lights up when the first project is hovered.
+const projectClass = (day: ContributionDay) =>
+	projects.flatMap((p, i) => (day.repos.some((r) => r.name === p.name) ? [`p${i + 1}`] : [])).join(' ') || undefined;
+
+// Each project's weeks, for the row under it, in the chart's grays: a week's
+// contributions to the project, scaled to the busiest week of any project.
+const projectWeeks = projects.map((p) =>
+	weeks.map((week) => week.contributionDays.reduce((sum, day) => sum + (day.repos.find((r) => r.name === p.name)?.count ?? 0), 0)),
+);
+const busiest = Math.max(1, ...projectWeeks.flat());
+
+const details = ({ language, stars }: Project) =>
+	[language, stars > 0 && `${stars.toLocaleString('en-US')} star${stars === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+
 const caption = `${totalContributions.toLocaleString('en-US')} contribution${totalContributions === 1 ? '' : 's'} in the last year`;
 ---
 
@@ -56,24 +96,54 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	</head>
 	<body>
 		<main style={`width:${width}px`}>
-			<h1>{name}</h1>
-			<p class="school">{school}</p>
-			<p class="line">{line}</p>
-			<ul class="links">
-				{links.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}
-			</ul>
-			<div class="chart">
-				<svg width={width} height={height} aria-hidden="true" data-repos={repoNames.join(' ')}>
-					{weeks.map((week, i) => (
-						<g transform={`translate(${i * 13} 0)`} style={`animation-delay:${i * 8}ms`}>
-							{week.contributionDays.map((day) => (
-								<rect y={day.weekday * 13} width="10" height="10" fill={gray[day.contributionLevel]} data-r={repoCounts(day)}><title>{tooltip(day)}</title></rect>
-							))}
-						</g>
+			<header>
+				<h1>{name}</h1>
+				<p class="school">{school}</p>
+				<p class="line">{line}</p>
+				<ul class="links">
+					{links.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}
+				</ul>
+				<div class="chart">
+					<svg width={width} height={height} fill={gray.NONE} aria-hidden="true" data-repos={repoNames.join(' ')}>
+						{weeks.map((week, i) => (
+							<g transform={`translate(${i * 13} 0)`} style={`animation-delay:${i * 8}ms`}>
+								{week.contributionDays.map((day) => (
+									<rect y={day.weekday * 13} width="10" height="10" fill={fill(day)} class={projectClass(day)} data-r={repoCounts(day)}><title>{tooltip(day)}</title></rect>
+								))}
+							</g>
+						))}
+					</svg>
+				</div>
+				<p class="caption">{caption}</p>
+			</header>
+			{projects.length > 0 && (
+				<section class="projects">
+					<h2>projects</h2>
+					<ul>
+						{projects.map((project, i) => (
+							<li class="project">
+								<p><a href={project.url}>{project.name}</a><span>{details(project)}</span></p>
+								{project.description && <p>{project.description}</p>}
+								<div class="weeks">
+									<svg width={width} height="10" aria-hidden="true">
+										<pattern id={`idle${i}`} width="13" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill={gray.NONE} /></pattern>
+										<rect width={width} height="10" fill={`url(#idle${i})`} />
+										{projectWeeks[i].map((n, w) => n > 0 && <rect x={w * 13} width="10" height="10" fill={grays[Math.ceil((4 * n) / busiest)]} />)}
+									</svg>
+								</div>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+			<section class="experience">
+				<h2>experience</h2>
+				<ol class="route">
+					{experience.map(({ role, dates, did }) => (
+						<li><p><span>{role}</span><span>{dates}</span></p><p>{did}</p></li>
 					))}
-				</svg>
-			</div>
-			<p class="caption">{caption}</p>
+				</ol>
+			</section>
 			<div class="tip" aria-hidden="true"></div>
 		</main>
 		<script>
@@ -109,7 +179,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 					forks += `<li><span>${repos[i]}</span><span>${n}</span></li>`;
 				}
 				if (rest > 0) forks += `<li class="private"><span>private</span><span>${rest}</span></li>`;
-				tip.innerHTML = `<p><span>${day}</span><span>${total || ''}</span></p>${forks ? `<ol>${forks}</ol>` : '<p>no contributions</p>'}`;
+				tip.innerHTML = `<p><span>${day}</span><span>${total || ''}</span></p>${forks ? `<ol class="route">${forks}</ol>` : '<p>no contributions</p>'}`;
 
 				// Above the square, centered on it, kept inside the column.
 				const at = square.getBoundingClientRect();
@@ -165,14 +235,8 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	}
 
 	body {
-		box-sizing: border-box;
-		min-height: 100vh;
-		min-height: 100svh;
 		margin: 0;
-		padding: 0 24px 10vh;
-		display: flex;
-		align-items: center;
-		justify-content: center;
+		padding: max(48px, 12vh) 24px 15vh;
 		background: #0a0a0a;
 		color: #8a8a8a;
 		font: 14px/1.6 ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
@@ -181,6 +245,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	main {
 		position: relative;
 		max-width: 100%;
+		margin: 0 auto;
 	}
 
 	h1 {
@@ -217,25 +282,50 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	}
 
 	/* On narrow screens the oldest weeks fall off the left edge, unscrollable. */
-	.chart {
-		margin: 0 0 12px;
+	.chart,
+	.weeks {
 		display: flex;
 		justify-content: flex-end;
 		overflow: hidden;
 	}
 
-	.chart svg {
+	.chart svg,
+	.weeks svg {
 		flex-shrink: 0;
 	}
 
-	rect:hover {
+	.chart {
+		margin: 0 0 12px;
+	}
+
+	.chart rect:hover {
 		fill: #ffffff;
 	}
 
-	/* Weeks fade in left to right, 8ms apart (each week's delay is inline). */
+	/* Hovering a project lights up its days in the chart and dims the rest.
+	   GitHub allows six pins, so six rules cover every project. */
+	main:has(.project:hover, .project a:focus-visible) .chart rect {
+		fill: #1b1b1b;
+	}
+
+	main:has(.project:nth-child(1):hover, .project:nth-child(1) a:focus-visible) .chart .p1,
+	main:has(.project:nth-child(2):hover, .project:nth-child(2) a:focus-visible) .chart .p2,
+	main:has(.project:nth-child(3):hover, .project:nth-child(3) a:focus-visible) .chart .p3,
+	main:has(.project:nth-child(4):hover, .project:nth-child(4) a:focus-visible) .chart .p4,
+	main:has(.project:nth-child(5):hover, .project:nth-child(5) a:focus-visible) .chart .p5,
+	main:has(.project:nth-child(6):hover, .project:nth-child(6) a:focus-visible) .chart .p6 {
+		fill: #ffffff;
+	}
+
 	@media (prefers-reduced-motion: no-preference) {
+		/* Weeks fade in left to right, 8ms apart (each week's delay is inline). */
 		.chart g {
 			animation: reveal 400ms backwards;
+		}
+
+		/* A project's days fade in and out; the square under the pointer stays instant. */
+		.chart:not(:hover) rect {
+			transition: fill 150ms;
 		}
 	}
 
@@ -251,7 +341,106 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		font-size: 12px;
 	}
 
-	/* The hover box, styled as a route: the day is a line, and each repo forks off it. */
+	h2 {
+		margin: 0 0 16px;
+		font-size: 12px;
+		font-weight: inherit;
+	}
+
+	.projects {
+		margin-top: 96px;
+	}
+
+	.projects ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.project + .project {
+		margin-top: 24px;
+	}
+
+	.project p,
+	.experience p {
+		margin: 0;
+	}
+
+	/* A name or role on the left, its details small on the right. */
+	.project p:first-child,
+	.experience p:first-child {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		column-gap: 24px;
+	}
+
+	.project a,
+	.experience p:first-child span:first-child {
+		color: #ededed;
+	}
+
+	.project p:first-child span,
+	.experience p:first-child span:last-child {
+		font-size: 12px;
+	}
+
+	.weeks {
+		margin-top: 8px;
+	}
+
+	.experience {
+		margin-top: 64px;
+	}
+
+	/* The line starts right under the heading, as it does under the hover box's date. */
+	.experience h2 {
+		margin: 0;
+	}
+
+	.experience li {
+		padding-top: 12px;
+		line-height: 22px;
+		--fork: 25px;
+	}
+
+	/* A route: a line runs down the left and curves off into each item. Above
+	   the last item it also runs on, so each branch forks off a straight line.
+	   --fork is how far below the item's top the branch's stroke ends. */
+	.route {
+		margin: 0;
+		padding: 0 0 0 20px;
+		list-style: none;
+	}
+
+	.route > li {
+		position: relative;
+	}
+
+	.route > li::before,
+	.route > li:not(:last-child)::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: -16px;
+		border: 0 solid var(--line, #ababab);
+	}
+
+	.route > li::before {
+		box-sizing: border-box;
+		width: 12px;
+		height: var(--fork);
+		border-width: 0 0 2px 2px;
+		border-bottom-left-radius: 8px;
+	}
+
+	.route > li:not(:last-child)::after {
+		bottom: 0;
+		border-left-width: 2px;
+	}
+
+	/* The hover box: the day is a line, and each repo forks off it. */
 	.tip {
 		position: absolute;
 		top: 0;
@@ -290,46 +479,17 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		margin-top: 6px;
 	}
 
-	.tip ol {
-		margin: 0;
-		padding: 0 0 0 20px;
-		list-style: none;
-	}
-
 	.tip li {
-		position: relative;
 		padding-top: 6px;
-	}
-
-	/* The day's line comes down into each row and curves off toward the repo.
-	   Above the last row it also runs on, so each branch forks off a straight line. */
-	.tip li::before,
-	.tip li:not(:last-child)::after {
-		content: '';
-		position: absolute;
-		top: 0;
-		left: -16px;
-		border: 0 solid var(--line, #ababab);
-	}
-
-	.tip li::before {
-		bottom: 8px;
-		width: 10px;
-		border-width: 0 0 2px 2px;
-		border-bottom-left-radius: 8px;
-	}
-
-	.tip li:not(:last-child)::after {
-		bottom: 0;
-		border-left-width: 2px;
+		--fork: 18px;
 	}
 
 	/* Private work has no name to show, so its branch is dim. */
-	.tip li.private {
+	.tip .private {
 		--line: #474747;
 	}
 
-	.tip li.private span:first-child {
+	.tip .private span:first-child {
 		color: inherit;
 	}
 

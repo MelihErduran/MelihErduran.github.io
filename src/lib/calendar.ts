@@ -1,6 +1,8 @@
 // GitHub's contribution calendar, fetched once at build time, with the public
 // repositories behind each day for the chart's hover box.
 
+import { graphql, repoLabel } from './github';
+
 export type ContributionLevel =
   | 'NONE'
   | 'FIRST_QUARTILE'
@@ -93,14 +95,7 @@ interface ItemsByRepository {
 // Every failure throws, and a throw fails the build. Pages then keeps serving
 // the last good deploy, so the site never shows an empty chart.
 export async function getCalendar(login: string): Promise<ContributionCalendar> {
-  const token = import.meta.env.GH_CONTRIB_TOKEN;
-  if (!token) {
-    throw new Error(
-      'GH_CONTRIB_TOKEN is not set. Locally, put the output of `gh auth token` in .env; in Actions, set it in the build step\'s env.',
-    );
-  }
-
-  const data = await graphql(token, CALENDAR_QUERY, { login });
+  const data = await graphql(CALENDAR_QUERY, { login });
   const collection = data?.user?.contributionsCollection;
   const calendar: ContributionCalendar | undefined = collection?.contributionCalendar;
   const days = calendar?.weeks.flatMap((week) => week.contributionDays) ?? [];
@@ -114,7 +109,7 @@ export async function getCalendar(login: string): Promise<ContributionCalendar> 
     throw new Error(`Unknown contributionLevel ${odd.contributionLevel} on ${odd.date}.`);
   }
 
-  const repos = await getPublicRepos(token, login, collection.startedAt, collection.endedAt, days);
+  const repos = await getPublicRepos(login, collection.startedAt, collection.endedAt, days);
   for (const day of days) day.repos = repos.get(day.date) ?? [];
 
   const named = days.reduce((sum, day) => sum + day.repos.reduce((s, r) => s + r.count, 0), 0);
@@ -131,7 +126,6 @@ export async function getCalendar(login: string): Promise<ContributionCalendar> 
 // Places each public contribution on the calendar day it counts toward. A day
 // never takes more than its own count; whatever is left of it is private.
 async function getPublicRepos(
-  token: string,
   login: string,
   startedAt: string,
   endedAt: string,
@@ -146,18 +140,13 @@ async function getPublicRepos(
       `w${i}: contributionsCollection(from: "${new Date(from).toISOString()}", to: "${new Date(to).toISOString()}") { ${BREAKDOWN} }`,
     );
   }
-  const data = await graphql(token, `query ($login: String!) { user(login: $login) { ${windows.join(' ')} } }`, {
-    login,
-  });
+  const data = await graphql(`query ($login: String!) { user(login: $login) { ${windows.join(' ')} } }`, { login });
   const collections: Breakdown[] = Object.values(data?.user ?? {});
   if (collections.length !== windows.length) {
     throw new Error(`GitHub returned no contribution breakdown for ${login}.`);
   }
 
-  const label = ({ nameWithOwner }: Repository) => {
-    const [owner, name] = nameWithOwner.split('/');
-    return (owner.toLowerCase() === login.toLowerCase() ? name : nameWithOwner).toLowerCase();
-  };
+  const label = ({ nameWithOwner }: Repository) => repoLabel(nameWithOwner, login);
   const date = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
   // A commit day's occurredAt is midnight where GitHub counted it, so the
@@ -225,22 +214,4 @@ async function getPublicRepos(
       [...repos].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     ]),
   );
-}
-
-async function graphql(token: string, query: string, variables: Record<string, unknown>) {
-  const response = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) {
-    const detail = (await response.text()).slice(0, 200);
-    throw new Error(`GitHub GraphQL request failed with HTTP ${response.status}: ${detail}`);
-  }
-  const { data, errors } = await response.json();
-  if (errors?.length) {
-    throw new Error(`GitHub GraphQL error: ${errors.map((e: { message: string }) => e.message).join('; ')}`);
-  }
-  return data;
 }
