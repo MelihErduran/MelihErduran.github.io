@@ -35,6 +35,12 @@ function tooltip({ date, contributionCount: n }: ContributionDay) {
 	return `${n} contribution${n === 1 ? '' : 's'} ${on}`;
 }
 
+// The hover box names public repos. Each is listed once on the chart, and a
+// day points at them by index: data-r="0:3 2:1" is 3 in the first, 1 in the third.
+const repoNames = [...new Set(weeks.flatMap((week) => week.contributionDays.flatMap((day) => day.repos.map((r) => r.name))))];
+const repoCounts = (day: ContributionDay) =>
+	day.repos.map((r) => `${repoNames.indexOf(r.name)}:${r.count}`).join(' ') || undefined;
+
 const caption = `${totalContributions.toLocaleString('en-US')} contribution${totalContributions === 1 ? '' : 's'} in the last year`;
 ---
 
@@ -53,22 +59,92 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 			<h1>{name}</h1>
 			<p class="school">{school}</p>
 			<p class="line">{line}</p>
-			<ul>
+			<ul class="links">
 				{links.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}
 			</ul>
 			<div class="chart">
-				<svg width={width} height={height} aria-hidden="true">
+				<svg width={width} height={height} aria-hidden="true" data-repos={repoNames.join(' ')}>
 					{weeks.map((week, i) => (
 						<g transform={`translate(${i * 13} 0)`} style={`animation-delay:${i * 8}ms`}>
 							{week.contributionDays.map((day) => (
-								<rect y={day.weekday * 13} width="10" height="10" fill={gray[day.contributionLevel]}><title>{tooltip(day)}</title></rect>
+								<rect y={day.weekday * 13} width="10" height="10" fill={gray[day.contributionLevel]} data-r={repoCounts(day)}><title>{tooltip(day)}</title></rect>
 							))}
 						</g>
 					))}
 				</svg>
 			</div>
 			<p class="caption">{caption}</p>
+			<div class="tip" aria-hidden="true"></div>
 		</main>
+		<script>
+			// The hover box: it appears at once and glides from day to day. Without
+			// JavaScript the squares keep their native <title> tooltips.
+			const main = document.querySelector('main')!;
+			const svg = document.querySelector<SVGSVGElement>('.chart svg')!;
+			const tip = document.querySelector<HTMLElement>('.tip')!;
+			const repos = svg.dataset.repos!.split(' ');
+			const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+			// Take each square's <title>, so the browser's tooltip doesn't show as well.
+			const labels = new Map<Element, string>();
+			for (const title of svg.querySelectorAll('title')) {
+				labels.set(title.parentElement!, title.textContent!);
+				title.remove();
+			}
+
+			let shown: Element | null = null;
+
+			function show(square: SVGRectElement) {
+				if (square === shown) return;
+
+				// The label reads "3 contributions on Dec 2, 2026" or "No contributions on …".
+				const label = labels.get(square)!;
+				const total = parseInt(label) || 0;
+				const day = `${weekdays[Number(square.getAttribute('y')) / 13]} ${label.split(' on ')[1].toLowerCase()}`;
+				let rest = total;
+				let forks = '';
+				for (const pair of square.dataset.r?.split(' ') ?? []) {
+					const [i, n] = pair.split(':').map(Number);
+					rest -= n;
+					forks += `<li><span>${repos[i]}</span><span>${n}</span></li>`;
+				}
+				if (rest > 0) forks += `<li class="private"><span>private</span><span>${rest}</span></li>`;
+				tip.innerHTML = `<p><span>${day}</span><span>${total || ''}</span></p>${forks ? `<ol>${forks}</ol>` : '<p>no contributions</p>'}`;
+
+				// Above the square, centered on it, kept inside the column.
+				const at = square.getBoundingClientRect();
+				const column = main.getBoundingClientRect();
+				const x = Math.max(0, Math.min(at.left + at.width / 2 - tip.offsetWidth / 2 - column.left, column.width - tip.offsetWidth));
+				const y = at.top - column.top - tip.offsetHeight - 8;
+				if (shown) {
+					tip.style.transform = `translate(${x}px, ${y}px)`;
+				} else {
+					// Coming from hidden, appear in place; glide only between days.
+					tip.style.transitionProperty = 'opacity';
+					tip.style.transform = `translate(${x}px, ${y}px)`;
+					tip.getBoundingClientRect();
+					tip.style.transitionProperty = '';
+				}
+				tip.classList.add('on');
+				shown = square;
+			}
+
+			function hide() {
+				tip.classList.remove('on');
+				shown = null;
+			}
+
+			svg.addEventListener('pointerover', (event) => {
+				if (event.target instanceof SVGRectElement) show(event.target);
+			});
+			// A finger lifts right after a tap, so on touch the box stays until a tap elsewhere.
+			svg.addEventListener('pointerleave', (event) => {
+				if (event.pointerType !== 'touch') hide();
+			});
+			document.addEventListener('pointerdown', (event) => {
+				if (!svg.contains(event.target as Node)) hide();
+			});
+		</script>
 	</body>
 </html>
 
@@ -103,6 +179,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	}
 
 	main {
+		position: relative;
 		max-width: 100%;
 	}
 
@@ -121,7 +198,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		margin: 0 0 16px;
 	}
 
-	ul {
+	.links {
 		margin: 0 0 48px;
 		padding: 0;
 		list-style: none;
@@ -172,5 +249,93 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	.caption {
 		margin: 0;
 		font-size: 12px;
+	}
+
+	/* The hover box, styled as a route: the day is a line, and each repo forks off it. */
+	.tip {
+		position: absolute;
+		top: 0;
+		left: 0;
+		padding: 8px 12px 10px;
+		border: 1px solid #474747;
+		background: #0a0a0a;
+		font-size: 12px;
+		line-height: 20px;
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		transition:
+			opacity 120ms,
+			transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+
+	.tip.on {
+		opacity: 1;
+	}
+
+	.tip p,
+	.tip li {
+		margin: 0;
+		display: flex;
+		justify-content: space-between;
+		gap: 24px;
+	}
+
+	.tip p:first-child span:first-child,
+	.tip li span:first-child {
+		color: #ededed;
+	}
+
+	.tip p + p {
+		margin-top: 6px;
+	}
+
+	.tip ol {
+		margin: 0;
+		padding: 0 0 0 20px;
+		list-style: none;
+	}
+
+	.tip li {
+		position: relative;
+		padding-top: 6px;
+	}
+
+	/* The day's line comes down into each row and curves off toward the repo.
+	   Above the last row it also runs on, so each branch forks off a straight line. */
+	.tip li::before,
+	.tip li:not(:last-child)::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: -16px;
+		border: 0 solid var(--line, #ababab);
+	}
+
+	.tip li::before {
+		bottom: 8px;
+		width: 10px;
+		border-width: 0 0 2px 2px;
+		border-bottom-left-radius: 8px;
+	}
+
+	.tip li:not(:last-child)::after {
+		bottom: 0;
+		border-left-width: 2px;
+	}
+
+	/* Private work has no name to show, so its branch is dim. */
+	.tip li.private {
+		--line: #474747;
+	}
+
+	.tip li.private span:first-child {
+		color: inherit;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tip {
+			transition: none;
+		}
 	}
 </style>
