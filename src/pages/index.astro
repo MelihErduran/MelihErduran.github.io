@@ -15,6 +15,11 @@ const links = [
 // Newest first. Each role forks off the line, the way repos do in the hover box.
 const experience = [
 	{
+		role: 'building gatelet',
+		dates: 'now',
+		did: 'private hosting for apps your coding agent builds',
+	},
+	{
 		role: 'student researcher, apache texera',
 		dates: 'may – jun 2026',
 		did: 'one-command startup for all 9 services; ended a 50% cold-start crash rate',
@@ -124,6 +129,11 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 							<li class="project">
 								<p><a href={project.url}>{project.name}</a><span>{details(project)}</span></p>
 								{project.description && <p>{project.description}</p>}
+								{project.commits.length > 0 && (
+									<ol class="route commits">
+										{project.commits.map(({ message, date }) => <li><span>{message}</span><span>{date}</span></li>)}
+									</ol>
+								)}
 								<div class="weeks">
 									<svg width={width} height="10" aria-hidden="true">
 										<pattern id={`idle${i}`} width="13" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill={gray.NONE} /></pattern>
@@ -388,6 +398,32 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 
 	.weeks {
 		margin-top: 8px;
+	}
+
+	/* Your latest commits fork off the project, small, like the hover box's repos.
+	   A long message ends in an ellipsis rather than wrapping. */
+	.commits {
+		font-size: 12px;
+	}
+
+	.commits li {
+		display: flex;
+		justify-content: space-between;
+		gap: 24px;
+		padding-top: 6px;
+		line-height: 20px;
+		--fork: 18px;
+		--line: #777777;
+	}
+
+	.commits li span:first-child {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.commits li span:last-child {
+		flex-shrink: 0;
 	}
 
 	.experience {
