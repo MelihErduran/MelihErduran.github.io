@@ -126,6 +126,14 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 				</div>
 				<p class="caption">{caption}</p>
 			</header>
+			<section class="experience">
+				<h2>experience</h2>
+				<ol class="route">
+					{experience.map(({ role, dates, did }) => (
+						<li><p><span>{role}</span><span>{dates}</span></p><p>{did}</p></li>
+					))}
+				</ol>
+			</section>
 			{projects.length > 0 && (
 				<section class="projects">
 					<h2>projects</h2>
@@ -151,14 +159,6 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 					</ul>
 				</section>
 			)}
-			<section class="experience">
-				<h2>experience</h2>
-				<ol class="route">
-					{experience.map(({ role, dates, did }) => (
-						<li><p><span>{role}</span><span>{dates}</span></p><p>{did}</p></li>
-					))}
-				</ol>
-			</section>
 			<div class="tip" aria-hidden="true"></div>
 		</main>
 		<script>
@@ -363,7 +363,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	}
 
 	.projects {
-		margin-top: 96px;
+		margin-top: 64px;
 	}
 
 	.projects ul {
@@ -432,7 +432,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	}
 
 	.experience {
-		margin-top: 64px;
+		margin-top: 96px;
 	}
 
 	/* The line starts right under the heading, as it does under the hover box's date. */
