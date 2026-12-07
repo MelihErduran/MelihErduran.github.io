@@ -11,6 +11,8 @@ const links = [
 	{ label: 'github', href: `https://github.com/${github}` },
 	{ label: 'x', href: 'https://x.com/melihsort' },
 	{ label: 'linkedin', href: 'https://www.linkedin.com/in/meliherduran/' },
+	// A download, saved under your name rather than "resume.pdf".
+	{ label: 'resume', href: '/resume.pdf', download: 'Melih Erduran Resume.pdf' },
 ];
 
 // Newest first. Each role forks off the line, the way repos do in the hover box.
@@ -111,7 +113,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 				<h1>{name}</h1>
 				<p class="school">{school.map((part, i) => <>{i > 0 && '\u00a0· '}<span>{part}</span></>)}</p>
 				<ul class="links">
-					{links.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}
+					{links.map(({ label, href, download }) => <li><a href={href} download={download}>{label}</a></li>)}
 				</ul>
 				<div class="chart">
 					<svg width={width} height={height} fill={gray.NONE} aria-hidden="true" data-repos={repoNames.join(' ')}>
