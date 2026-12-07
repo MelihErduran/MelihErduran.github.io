@@ -3,7 +3,9 @@ import { getCalendar, type ContributionDay, type ContributionLevel } from '../li
 import { getProjects, type Project } from '../lib/projects';
 
 const name = 'Melih Erduran';
-const school = 'cs at uc irvine';
+// Under the name, a dot between each. On a narrow screen it wraps between
+// them, never inside one.
+const school = ["cs at uc irvine '27", '4.0 gpa', 'campuswide honors collegium', 'ics honors'];
 const line = 'a minimalist engineer who builds fast, quiet, precise things.';
 const github = 'MelihErduran';
 const links = [
@@ -108,7 +110,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		<main style={`width:${width}px`}>
 			<header>
 				<h1>{name}</h1>
-				<p class="school">{school}</p>
+				<p class="school">{school.map((part, i) => <>{i > 0 && '\u00a0· '}<span>{part}</span></>)}</p>
 				<p class="line">{line}</p>
 				<ul class="links">
 					{links.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}
@@ -272,6 +274,10 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 
 	.school {
 		margin: 0 0 4px;
+	}
+
+	.school span {
+		white-space: nowrap;
 	}
 
 	.line {
