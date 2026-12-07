@@ -6,7 +6,6 @@ const name = 'Melih Erduran';
 // Under the name, a dot between each. On a narrow screen it wraps between
 // them, never inside one.
 const school = ["cs at uc irvine '27", '4.0 gpa', 'campuswide honors collegium', 'ics honors'];
-const line = 'a minimalist engineer who builds fast, quiet, precise things.';
 const github = 'MelihErduran';
 const links = [
 	{ label: 'github', href: `https://github.com/${github}` },
@@ -103,7 +102,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		<meta name="viewport" content="width=device-width" />
 		<meta name="generator" content={Astro.generator} />
 		<title>{name}</title>
-		<meta name="description" content={line} />
+		<meta name="description" content={school.join(' · ')} />
 		<meta name="theme-color" content="#0a0a0a" />
 	</head>
 	<body>
@@ -111,7 +110,6 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 			<header>
 				<h1>{name}</h1>
 				<p class="school">{school.map((part, i) => <>{i > 0 && '\u00a0· '}<span>{part}</span></>)}</p>
-				<p class="line">{line}</p>
 				<ul class="links">
 					{links.map(({ label, href }) => <li><a href={href}>{label}</a></li>)}
 				</ul>
@@ -273,15 +271,11 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	}
 
 	.school {
-		margin: 0 0 4px;
+		margin: 0 0 16px;
 	}
 
 	.school span {
 		white-space: nowrap;
-	}
-
-	.line {
-		margin: 0 0 16px;
 	}
 
 	.links {
