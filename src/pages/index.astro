@@ -21,6 +21,7 @@ const links = [
 interface Role {
 	role: string;
 	dates?: string;
+	months?: [from: string, to: string]; // the same dates, for the chart
 	did: string;
 	repo?: string;
 }
@@ -30,18 +31,21 @@ const experience: Role[] = [
 	{
 		role: 'undergraduate researcher, apache texera',
 		dates: 'may – jul 2026',
+		months: ['2026-05', '2026-07'],
 		did: 'one-command startup for all 9 services; ended a 50% cold-start crash rate',
 		repo: 'apache/texera',
 	},
 	{
 		role: 'independent researcher, signalos',
 		dates: 'jun – aug 2026',
+		months: ['2026-06', '2026-08'],
 		did: 'a six-agent llm pipeline for portfolio risk, advised by an adobe ml researcher',
 		repo: 'MelihErduran/Stock-Project',
 	},
 	{
 		role: 'software engineering intern, best in funding',
 		dates: 'may – aug 2025',
+		months: ['2025-05', '2025-08'],
 		did: "shipped the firm's first internal crm, still in production a year later",
 	},
 ];
@@ -111,9 +115,35 @@ const gray: Record<ContributionLevel, string> = {
 };
 const grays = Object.values(gray);
 
+// Days during a role are blue instead: each gray's lightness, so a square
+// still says how much you did. The experience line is the same blue.
+const blue: Record<ContributionLevel, string> = {
+	NONE: '#122b43',
+	FIRST_QUARTILE: '#265581',
+	SECOND_QUARTILE: '#387bbb',
+	THIRD_QUARTILE: '#6db0f4',
+	FOURTH_QUARTILE: '#c5e6ff',
+};
+
+// Where two roles overlap, each blue is a little brighter, but never as bright
+// as the next level up.
+const overlap: Record<ContributionLevel, string> = {
+	NONE: '#144069',
+	FIRST_QUARTILE: '#246cad',
+	SECOND_QUARTILE: '#4793de',
+	THIRD_QUARTILE: '#83c0ff',
+	FOURTH_QUARTILE: '#d4ebff',
+};
+
+// The roles a day falls in, by place in the list. Roles go by whole months.
+const rolesOn = ({ date }: ContributionDay) =>
+	experience.flatMap(({ months }, i) => (months && months[0] <= date.slice(0, 7) && date.slice(0, 7) <= months[1] ? [i] : []));
+
 // Most days are empty, so the chart's <svg> carries the NONE gray once and
-// empty squares inherit it. That keeps the page well under its 50 KB budget.
-const fill = (day: ContributionDay) => (day.contributionLevel === 'NONE' ? undefined : gray[day.contributionLevel]);
+// empty squares inherit it, or take a NONE blue from the stylesheet. That
+// keeps the page under its 50 KB budget.
+const fill = (day: ContributionDay) =>
+	day.contributionLevel === 'NONE' ? undefined : ([gray, blue][rolesOn(day).length] ?? overlap)[day.contributionLevel];
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -132,10 +162,19 @@ const repoCounts = (day: ContributionDay) =>
 	day.repos.map((r) => `${repoNames.indexOf(r.name)}:${r.count}`).join(' ') || undefined;
 
 // A day's squares carry the projects it went into, by place in the list:
-// class="p1" lights up when the first project is hovered.
+// class="p1" lights up when the first project is hovered. Roles do the same
+// with x1, for every day they ran.
 const labels = projects.map((p) => p.repo && repoLabel(p.repo, github));
-const projectClass = (day: ContributionDay) =>
-	labels.flatMap((label, i) => (day.repos.some((r) => r.name === label) ? [`p${i + 1}`] : [])).join(' ') || undefined;
+const dayClass = (day: ContributionDay) =>
+	[
+		...labels.flatMap((label, i) => (day.repos.some((r) => r.name === label) ? [`p${i + 1}`] : [])),
+		...rolesOn(day).map((i) => `x${i + 1}`),
+	].join(' ') || undefined;
+const charted = new Set(weeks.flatMap((week) => week.contributionDays.flatMap(rolesOn)));
+
+// The hover box names a role by its place: "independent researcher, signalos"
+// is "signalos".
+const places = experience.map(({ role }) => role.split(', ').at(-1));
 
 // Each project's weeks, for the row under it, in the chart's grays: a week's
 // contributions to the project, scaled to the busiest week of any project.
@@ -158,7 +197,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		<meta name="theme-color" content="#0a0a0a" />
 	</head>
 	<body>
-		<main style={`width:${width}px`}>
+		<main style={`width:${width}px;--blue:${blue.THIRD_QUARTILE};--dim:${blue.NONE};--dim2:${overlap.NONE}`}>
 			<header>
 				<h1>{name}</h1>
 				<p class="school">{school.map((part, i) => <>{i > 0 && '\u00a0· '}<span>{part}</span></>)}</p>
@@ -166,11 +205,11 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 					{links.map(({ label, href, download }) => <li><a href={href} download={download}>{label}</a></li>)}
 				</ul>
 				<div class="chart">
-					<svg width={width} height={height} fill={gray.NONE} aria-hidden="true" data-repos={repoNames.join(' ')}>
+					<svg width={width} height={height} fill={gray.NONE} aria-hidden="true" data-repos={repoNames.join(' ')} data-places={places.join('|')}>
 						{weeks.map((week, i) => (
 							<g transform={`translate(${i * 13} 0)`} style={`animation-delay:${i * 8}ms`}>
 								{week.contributionDays.map((day) => (
-									<rect y={day.weekday * 13} width="10" height="10" fill={fill(day)} class={projectClass(day)} data-r={repoCounts(day)}><title>{tooltip(day)}</title></rect>
+									<rect y={day.weekday * 13} width="10" height="10" fill={fill(day)} class={dayClass(day)} data-r={repoCounts(day)}><title>{tooltip(day)}</title></rect>
 								))}
 							</g>
 						))}
@@ -178,11 +217,11 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 				</div>
 				<p class="caption">{caption}</p>
 			</header>
-			<section class="roles">
+			<section class="roles experience">
 				<h2>experience</h2>
 				<ol class="route">
-					{experience.map(({ role, dates, did, repo }) => (
-						<li>
+					{experience.map(({ role, dates, did, repo }, i) => (
+						<li class={charted.has(i) ? 'charted' : undefined}>
 							<p><span>{role}</span><span>{dates}{repo && <> · <a href={repoUrl(repo)} aria-label={`${role} on github`}>github</a></>}</span></p>
 							<p>{did}</p>
 						</li>
@@ -235,6 +274,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 			const svg = document.querySelector<SVGSVGElement>('.chart svg')!;
 			const tip = document.querySelector<HTMLElement>('.tip')!;
 			const repos = svg.dataset.repos!.split(' ');
+			const places = svg.dataset.places!.split('|');
 			const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 			// Take each square's <title>, so the browser's tooltip doesn't show as well.
@@ -255,6 +295,9 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 				const day = `${weekdays[Number(square.getAttribute('y')) / 13]} ${label.split(' on ')[1].toLowerCase()}`;
 				let rest = total;
 				let forks = '';
+				for (const name of square.classList) {
+					if (name[0] === 'x') forks += `<li class="place"><span>${places[Number(name.slice(1)) - 1]}</span></li>`;
+				}
 				for (const pair of square.dataset.r?.split(' ') ?? []) {
 					const [i, n] = pair.split(':').map(Number);
 					rest -= n;
@@ -380,23 +423,39 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		margin: 0 0 12px;
 	}
 
+	/* An empty day during a role. :where keeps it weaker than the hovers below. */
+	.chart :where([class*='x']:not([fill])) {
+		fill: var(--dim);
+	}
+
+	/* And during two at once: class="x1 x2". */
+	.chart :where([class*=' x']:not([fill])) {
+		fill: var(--dim2);
+	}
+
 	.chart rect:hover {
 		fill: #ffffff;
 	}
 
 	/* Hovering a project with a repo lights up its days in the chart and dims
-	   the rest. Six rules cover the first six projects. */
-	main:has(.repo:hover, .repo a:focus-visible) .chart rect {
+	   the rest. A role does the same with every day it ran, in blue, as long
+	   as the chart goes back that far. Each project and each role has its own
+	   rule here, so a fifth project or a fourth role needs one more. */
+	main:has(.repo:hover, .repo a:focus-visible, .charted:hover, .charted a:focus-visible) .chart rect {
 		fill: #1b1b1b;
 	}
 
 	main:has(.repo:nth-child(1):hover, .repo:nth-child(1) a:focus-visible) .chart .p1,
 	main:has(.repo:nth-child(2):hover, .repo:nth-child(2) a:focus-visible) .chart .p2,
 	main:has(.repo:nth-child(3):hover, .repo:nth-child(3) a:focus-visible) .chart .p3,
-	main:has(.repo:nth-child(4):hover, .repo:nth-child(4) a:focus-visible) .chart .p4,
-	main:has(.repo:nth-child(5):hover, .repo:nth-child(5) a:focus-visible) .chart .p5,
-	main:has(.repo:nth-child(6):hover, .repo:nth-child(6) a:focus-visible) .chart .p6 {
+	main:has(.repo:nth-child(4):hover, .repo:nth-child(4) a:focus-visible) .chart .p4 {
 		fill: #ffffff;
+	}
+
+	main:has(.charted:nth-child(1):hover, .charted:nth-child(1) a:focus-visible) .chart .x1,
+	main:has(.charted:nth-child(2):hover, .charted:nth-child(2) a:focus-visible) .chart .x2,
+	main:has(.charted:nth-child(3):hover, .charted:nth-child(3) a:focus-visible) .chart .x3 {
+		fill: var(--blue);
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
@@ -507,6 +566,12 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	/* Every gap between sections down the page is 48px. */
 	.roles {
 		margin-top: 48px;
+	}
+
+	/* The blue the chart gives these months. */
+	.experience .route,
+	.tip .place {
+		--line: var(--blue);
 	}
 
 	/* The line starts right under the heading, as it does under the hover box's date. */
