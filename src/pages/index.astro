@@ -1,7 +1,7 @@
 ---
 import { getCalendar, type ContributionDay, type ContributionLevel } from '../lib/calendar';
 import { repoLabel } from '../lib/github';
-import { getCommits } from '../lib/projects';
+import { getCommits, getPins, type Commit } from '../lib/projects';
 
 const name = 'Melih Erduran';
 // Under the name, a dot between each. On a narrow screen it wraps between
@@ -65,8 +65,17 @@ const leadership: Role[] = [
 	},
 ];
 
-// A project with a repo also shows your latest commits and its weeks.
-const projects: { name: string; language: string; dates: string; did: string; repo?: string }[] = [
+interface Project {
+	name: string;
+	language?: string;
+	dates?: string;
+	did: string;
+	repo?: string; // also shows your latest commits and its weeks
+	commits?: Commit[];
+}
+
+// The resume's projects come first. The rest of your GitHub pins follow them.
+const resumeProjects: Project[] = [
 	{
 		name: 'gatelet',
 		language: 'typescript',
@@ -95,10 +104,18 @@ const projects: { name: string; language: string; dates: string; did: string; re
 	},
 ];
 
-const [{ weeks, totalContributions }, commits] = await Promise.all([
+const [{ weeks, totalContributions }, pins, listed] = await Promise.all([
 	getCalendar(github),
-	getCommits(github, projects.flatMap((p) => p.repo ?? [])),
+	getPins(github),
+	Promise.all(resumeProjects.map(async (p) => (p.repo ? { ...p, commits: await getCommits(github, p.repo) } : p))),
 ]);
+
+const projects: Project[] = [
+	...listed,
+	...pins
+		.filter((pin) => !listed.some((p) => p.repo?.toLowerCase() === pin.repo.toLowerCase()))
+		.map(({ description, ...pin }) => ({ ...pin, did: description })),
+];
 
 const repoUrl = (repo: string) => `https://github.com/${repo}`;
 
@@ -183,6 +200,14 @@ const projectWeeks = labels.map((label) =>
 );
 const busiest = Math.max(1, ...projectWeeks.flat());
 
+// Hovering a project or a role lights up its own squares, so each needs a rule.
+const light = (item: string, i: number, squares: string, color: string) =>
+	`main:has(${item}:nth-child(${i + 1}):hover,${item}:nth-child(${i + 1}) a:focus-visible) .chart .${squares}${i + 1}{fill:${color}}`;
+const lights = [
+	...projects.flatMap(({ repo }, i) => (repo ? light('.repo', i, 'p', '#fff') : [])),
+	...[...charted].map((i) => light('.charted', i, 'x', 'var(--blue)')),
+].join('');
+
 const caption = `${totalContributions.toLocaleString('en-US')} contribution${totalContributions === 1 ? '' : 's'} in the last year`;
 ---
 
@@ -195,6 +220,7 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		<title>{name}</title>
 		<meta name="description" content={school.join(' · ')} />
 		<meta name="theme-color" content="#0a0a0a" />
+		<style is:inline set:html={lights}></style>
 	</head>
 	<body>
 		<main style={`width:${width}px;--blue:${blue.THIRD_QUARTILE};--dim:${blue.NONE};--dim2:${overlap.NONE}`}>
@@ -206,10 +232,11 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 				</ul>
 				<div class="chart">
 					<svg width={width} height={height} fill={gray.NONE} aria-hidden="true" data-repos={repoNames.join(' ')} data-places={places.join('|')}>
+						<pattern id="idle" width="13" height="10" patternUnits="userSpaceOnUse"><path d="M0 0h10v10H0z" /></pattern>
 						{weeks.map((week, i) => (
 							<g transform={`translate(${i * 13} 0)`} style={`animation-delay:${i * 8}ms`}>
 								{week.contributionDays.map((day) => (
-									<rect y={day.weekday * 13} width="10" height="10" fill={fill(day)} class={dayClass(day)} data-r={repoCounts(day)}><title>{tooltip(day)}</title></rect>
+									<rect y={day.weekday * 13} fill={fill(day)} class={dayClass(day)} data-r={repoCounts(day)}><title>{tooltip(day)}</title></rect>
 								))}
 							</g>
 						))}
@@ -231,21 +258,22 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 			<section class="projects">
 				<h2>projects</h2>
 				<ul>
-					{projects.map(({ name, language, dates, did, repo }, i) => (
+					{projects.map(({ name, language, dates, did, repo, commits = [] }, i) => (
 						<li class:list={['project', { repo }]}>
 							<p>
 								{repo ? <a href={repoUrl(repo)}>{name}</a> : <span>{name}</span>}
-								<span>{language} · {dates}{repo && <> · <a href={repoUrl(repo)} aria-label={`${name} on github`}>github</a></>}</span>
+								<span>{[language, dates].filter(Boolean).join(' · ')}{repo && <> · <a href={repoUrl(repo)} aria-label={`${name} on github`}>github</a></>}</span>
 							</p>
-							<p>{did}</p>
-							{repo && (
+							{did && <p>{did}</p>}
+							{commits.length > 0 && (
 								<ol class="route commits">
-									{commits.get(repo)!.map(({ message, date }) => <li><span>{message}</span><span>{date}</span></li>)}
+									{commits.map(({ message, date }) => <li><span>{message}</span><span>{date}</span></li>)}
 								</ol>
+							)}
+							{repo && (
 								<div class="weeks">
 									<svg width={width} height="10" aria-hidden="true">
-										<pattern id={`idle${i}`} width="13" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill={gray.NONE} /></pattern>
-										<rect width={width} height="10" fill={`url(#idle${i})`} />
+										<rect width={width} height="10" fill="url(#idle)" />
 										{projectWeeks[i].map((n, w) => n > 0 && <rect x={w * 13} width="10" height="10" fill={grays[Math.ceil((4 * n) / busiest)]} />)}
 									</svg>
 								</div>
@@ -423,6 +451,12 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		margin: 0 0 12px;
 	}
 
+	/* Sized here, not on each square: that alone saves 8 KB. */
+	.chart rect {
+		width: 10px;
+		height: 10px;
+	}
+
 	/* An empty day during a role. :where keeps it weaker than the hovers below. */
 	.chart :where([class*='x']:not([fill])) {
 		fill: var(--dim);
@@ -439,23 +473,9 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 
 	/* Hovering a project with a repo lights up its days in the chart and dims
 	   the rest. A role does the same with every day it ran, in blue, as long
-	   as the chart goes back that far. Each project and each role has its own
-	   rule here, so a fifth project or a fourth role needs one more. */
+	   as the chart goes back that far. The lit squares' rules are in the head. */
 	main:has(.repo:hover, .repo a:focus-visible, .charted:hover, .charted a:focus-visible) .chart rect {
 		fill: #1b1b1b;
-	}
-
-	main:has(.repo:nth-child(1):hover, .repo:nth-child(1) a:focus-visible) .chart .p1,
-	main:has(.repo:nth-child(2):hover, .repo:nth-child(2) a:focus-visible) .chart .p2,
-	main:has(.repo:nth-child(3):hover, .repo:nth-child(3) a:focus-visible) .chart .p3,
-	main:has(.repo:nth-child(4):hover, .repo:nth-child(4) a:focus-visible) .chart .p4 {
-		fill: #ffffff;
-	}
-
-	main:has(.charted:nth-child(1):hover, .charted:nth-child(1) a:focus-visible) .chart .x1,
-	main:has(.charted:nth-child(2):hover, .charted:nth-child(2) a:focus-visible) .chart .x2,
-	main:has(.charted:nth-child(3):hover, .charted:nth-child(3) a:focus-visible) .chart .x3 {
-		fill: var(--blue);
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
