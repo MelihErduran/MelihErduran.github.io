@@ -1,6 +1,7 @@
 ---
 import { getCalendar, type ContributionDay, type ContributionLevel } from '../lib/calendar';
-import { getProjects, type Project } from '../lib/projects';
+import { repoLabel } from '../lib/github';
+import { getCommits } from '../lib/projects';
 
 const name = 'Melih Erduran';
 // Under the name, a dot between each. On a narrow screen it wraps between
@@ -15,27 +16,28 @@ const links = [
 	{ label: 'resume', href: '/resume.pdf', download: 'Melih Erduran Resume.pdf' },
 ];
 
-// Newest first. Each role forks off the line, the way repos do in the hover box.
-const experience = [
-	{
-		role: 'building gatelet',
-		dates: 'now',
-		did: 'private hosting for apps your coding agent builds',
-	},
-	{
-		role: 'independent researcher, signalos at adobe ml',
-		dates: 'jun – aug 2026',
-		did: 'a six-agent llm pipeline for portfolio risk, on a durable postgres job queue',
-	},
+// Experience, projects, and leadership follow the resume, in its order. A repo
+// puts a github link beside the dates. Leave it out while the repo is private.
+interface Role {
+	role: string;
+	dates?: string;
+	did: string;
+	repo?: string;
+}
+
+// Each role forks off the line, the way repos do in the hover box.
+const experience: Role[] = [
 	{
 		role: 'undergraduate researcher, apache texera',
 		dates: 'may – jul 2026',
 		did: 'one-command startup for all 9 services; ended a 50% cold-start crash rate',
+		repo: 'apache/texera',
 	},
 	{
-		role: 'learning assistant, ics 33 at uc irvine',
-		dates: 'mar – jun 2026',
-		did: 'ran labs and office hours for 200+ students learning python',
+		role: 'independent researcher, signalos',
+		dates: 'jun – aug 2026',
+		did: 'a six-agent llm pipeline for portfolio risk, advised by an adobe ml researcher',
+		repo: 'MelihErduran/Stock-Project',
 	},
 	{
 		role: 'software engineering intern, best in funding',
@@ -44,7 +46,57 @@ const experience = [
 	},
 ];
 
-const [{ weeks, totalContributions }, projects] = await Promise.all([getCalendar(github), getProjects(github)]);
+const leadership: Role[] = [
+	{
+		role: 'learning assistant, ics 33 at uc irvine',
+		did: 'ran labs and office hours for 200+ students learning python',
+	},
+	{
+		role: 'grant committee vice chair, anatolia cultural centers',
+		did: 'helped win $50k+ in grants, one for cs education',
+	},
+	{
+		role: 'live-in mentor, anatolia cultural centers',
+		did: 'mentor 10 eighth-grade students on a 3-mentor team',
+	},
+];
+
+// A project with a repo also shows your latest commits and its weeks.
+const projects: { name: string; language: string; dates: string; did: string; repo?: string }[] = [
+	{
+		name: 'gatelet',
+		language: 'typescript',
+		dates: 'dec 2026 – now',
+		did: 'private hosting for agent-built apps; one command builds a fastapi app in 66 s',
+	},
+	{
+		name: 'gamehush',
+		language: 'swift',
+		dates: 'dec 2026',
+		did: 'macos menu bar app that turns off spotlight about 0.1 s after game mode starts',
+		repo: 'MelihErduran/GameHush',
+	},
+	{
+		name: 'vibes',
+		language: 'typescript',
+		dates: 'dec 2026',
+		did: 'macos app that syncs music videos to spotify; p95 steady drift is 23 ms',
+		repo: 'MelihErduran/vibes',
+	},
+	{
+		name: 'checkers ai',
+		language: 'c++',
+		dates: 'sep – dec 2026',
+		did: 'an mcts checkers ai; won 58 of 60 games, losing none, against 3 course ais',
+	},
+];
+
+const [{ weeks, totalContributions }, commits] = await Promise.all([
+	getCalendar(github),
+	getCommits(github, projects.flatMap((p) => p.repo ?? [])),
+]);
+
+const repoUrl = (repo: string) => `https://github.com/${repo}`;
 
 // 10px squares with 3px gaps. The chart sets the column's width.
 const width = weeks.length * 13 - 3;
@@ -81,18 +133,16 @@ const repoCounts = (day: ContributionDay) =>
 
 // A day's squares carry the projects it went into, by place in the list:
 // class="p1" lights up when the first project is hovered.
+const labels = projects.map((p) => p.repo && repoLabel(p.repo, github));
 const projectClass = (day: ContributionDay) =>
-	projects.flatMap((p, i) => (day.repos.some((r) => r.name === p.name) ? [`p${i + 1}`] : [])).join(' ') || undefined;
+	labels.flatMap((label, i) => (day.repos.some((r) => r.name === label) ? [`p${i + 1}`] : [])).join(' ') || undefined;
 
 // Each project's weeks, for the row under it, in the chart's grays: a week's
 // contributions to the project, scaled to the busiest week of any project.
-const projectWeeks = projects.map((p) =>
-	weeks.map((week) => week.contributionDays.reduce((sum, day) => sum + (day.repos.find((r) => r.name === p.name)?.count ?? 0), 0)),
+const projectWeeks = labels.map((label) =>
+	weeks.map((week) => week.contributionDays.reduce((sum, day) => sum + (day.repos.find((r) => r.name === label)?.count ?? 0), 0)),
 );
 const busiest = Math.max(1, ...projectWeeks.flat());
-
-const details = ({ language, stars }: Project) =>
-	[language, stars > 0 && `${stars.toLocaleString('en-US')} star${stars === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
 
 const caption = `${totalContributions.toLocaleString('en-US')} contribution${totalContributions === 1 ? '' : 's'} in the last year`;
 ---
@@ -128,27 +178,31 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 				</div>
 				<p class="caption">{caption}</p>
 			</header>
-			<section class="experience">
+			<section class="roles">
 				<h2>experience</h2>
 				<ol class="route">
-					{experience.map(({ role, dates, did }) => (
-						<li><p><span>{role}</span><span>{dates}</span></p><p>{did}</p></li>
+					{experience.map(({ role, dates, did, repo }) => (
+						<li>
+							<p><span>{role}</span><span>{dates}{repo && <> · <a href={repoUrl(repo)} aria-label={`${role} on github`}>github</a></>}</span></p>
+							<p>{did}</p>
+						</li>
 					))}
 				</ol>
 			</section>
-			{projects.length > 0 && (
-				<section class="projects">
-					<h2>projects</h2>
-					<ul>
-						{projects.map((project, i) => (
-							<li class="project">
-								<p><a href={project.url}>{project.name}</a><span>{details(project)}</span></p>
-								{project.description && <p>{project.description}</p>}
-								{project.commits.length > 0 && (
-									<ol class="route commits">
-										{project.commits.map(({ message, date }) => <li><span>{message}</span><span>{date}</span></li>)}
-									</ol>
-								)}
+			<section class="projects">
+				<h2>projects</h2>
+				<ul>
+					{projects.map(({ name, language, dates, did, repo }, i) => (
+						<li class:list={['project', { repo }]}>
+							<p>
+								{repo ? <a href={repoUrl(repo)}>{name}</a> : <span>{name}</span>}
+								<span>{language} · {dates}{repo && <> · <a href={repoUrl(repo)} aria-label={`${name} on github`}>github</a></>}</span>
+							</p>
+							<p>{did}</p>
+							{repo && (
+								<ol class="route commits">
+									{commits.get(repo)!.map(({ message, date }) => <li><span>{message}</span><span>{date}</span></li>)}
+								</ol>
 								<div class="weeks">
 									<svg width={width} height="10" aria-hidden="true">
 										<pattern id={`idle${i}`} width="13" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill={gray.NONE} /></pattern>
@@ -156,11 +210,22 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 										{projectWeeks[i].map((n, w) => n > 0 && <rect x={w * 13} width="10" height="10" fill={grays[Math.ceil((4 * n) / busiest)]} />)}
 									</svg>
 								</div>
-							</li>
-						))}
-					</ul>
-				</section>
-			)}
+							)}
+						</li>
+					))}
+				</ul>
+			</section>
+			<section class="roles">
+				<h2>leadership &amp; teaching</h2>
+				<ol class="route">
+					{leadership.map(({ role, dates, did, repo }) => (
+						<li>
+							<p><span>{role}</span><span>{dates}{repo && <> · <a href={repoUrl(repo)} aria-label={`${role} on github`}>github</a></>}</span></p>
+							<p>{did}</p>
+						</li>
+					))}
+				</ol>
+			</section>
 			<div class="tip" aria-hidden="true"></div>
 		</main>
 		<script>
@@ -319,18 +384,18 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		fill: #ffffff;
 	}
 
-	/* Hovering a project lights up its days in the chart and dims the rest.
-	   GitHub allows six pins, so six rules cover every project. */
-	main:has(.project:hover, .project a:focus-visible) .chart rect {
+	/* Hovering a project with a repo lights up its days in the chart and dims
+	   the rest. Six rules cover the first six projects. */
+	main:has(.repo:hover, .repo a:focus-visible) .chart rect {
 		fill: #1b1b1b;
 	}
 
-	main:has(.project:nth-child(1):hover, .project:nth-child(1) a:focus-visible) .chart .p1,
-	main:has(.project:nth-child(2):hover, .project:nth-child(2) a:focus-visible) .chart .p2,
-	main:has(.project:nth-child(3):hover, .project:nth-child(3) a:focus-visible) .chart .p3,
-	main:has(.project:nth-child(4):hover, .project:nth-child(4) a:focus-visible) .chart .p4,
-	main:has(.project:nth-child(5):hover, .project:nth-child(5) a:focus-visible) .chart .p5,
-	main:has(.project:nth-child(6):hover, .project:nth-child(6) a:focus-visible) .chart .p6 {
+	main:has(.repo:nth-child(1):hover, .repo:nth-child(1) a:focus-visible) .chart .p1,
+	main:has(.repo:nth-child(2):hover, .repo:nth-child(2) a:focus-visible) .chart .p2,
+	main:has(.repo:nth-child(3):hover, .repo:nth-child(3) a:focus-visible) .chart .p3,
+	main:has(.repo:nth-child(4):hover, .repo:nth-child(4) a:focus-visible) .chart .p4,
+	main:has(.repo:nth-child(5):hover, .repo:nth-child(5) a:focus-visible) .chart .p5,
+	main:has(.repo:nth-child(6):hover, .repo:nth-child(6) a:focus-visible) .chart .p6 {
 		fill: #ffffff;
 	}
 
@@ -379,13 +444,13 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 	}
 
 	.project p,
-	.experience p {
+	.roles p {
 		margin: 0;
 	}
 
 	/* A name or role on the left, its details small on the right. */
 	.project p:first-child,
-	.experience p:first-child {
+	.roles p:first-child {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;
@@ -393,14 +458,20 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		column-gap: 24px;
 	}
 
-	.project a,
-	.experience p:first-child span:first-child {
+	.project p:first-child > :first-child,
+	.roles p:first-child > :first-child {
 		color: #ededed;
 	}
 
-	.project p:first-child span,
-	.experience p:first-child span:last-child {
+	.project p:first-child > :last-child,
+	.roles p:first-child > :last-child {
 		font-size: 12px;
+	}
+
+	/* The github links sit among plain details, so a line marks them as links. */
+	p:first-child > span > a {
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 
 	.weeks {
@@ -433,17 +504,17 @@ const caption = `${totalContributions.toLocaleString('en-US')} contribution${tot
 		flex-shrink: 0;
 	}
 
-	/* Every gap down the page is 48px: under the links, the chart, and experience. */
-	.experience {
+	/* Every gap between sections down the page is 48px. */
+	.roles {
 		margin-top: 48px;
 	}
 
 	/* The line starts right under the heading, as it does under the hover box's date. */
-	.experience h2 {
+	.roles h2 {
 		margin: 0;
 	}
 
-	.experience li {
+	.roles li {
 		padding-top: 12px;
 		line-height: 22px;
 		--fork: 25px;
